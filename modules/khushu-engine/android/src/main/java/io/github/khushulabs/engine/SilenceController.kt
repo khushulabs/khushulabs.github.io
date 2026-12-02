@@ -25,6 +25,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+internal fun isSilenceOver(now: Long, until: Long): Boolean = until <= now
+
 class PolicyAccessDeniedException :
   CodedException("POLICY_ACCESS_DENIED", "Do Not Disturb access is not granted to this app", null)
 
@@ -94,20 +96,24 @@ internal class SilenceController private constructor(private val context: Contex
     when (kind) {
       KIND_OPEN, KIND_OPEN_BACKUP -> {
         val window = store.plan?.windows?.firstOrNull { it.id == id }
-        if (kind == KIND_OPEN_BACKUP && (window == null || now >= window.endsAt || store.active?.windowId == id || store.dismissedWindowId == id)) {
-          return // the window alarm already did the job
+        if (kind == KIND_OPEN_BACKUP) {
+          if (window == null || store.active?.windowId == id || store.dismissedWindowId == id) return
+          if (isSilenceOver(now, window.endsAt)) {
+            log("window_skipped", id, "reason=already_over until=${clock(window.endsAt)} source=window")
+            return
+          }
         }
         log("window_open", id, "delta_ms=$delta mode=${if (kind == KIND_OPEN_BACKUP) "window-backup" else mode}")
         if (window == null) {
           log("error", id, "window not in plan")
-        } else if (now >= window.endsAt) {
-          log("error", id, "window already over when the alarm fired")
+        } else if (isSilenceOver(now, window.endsAt)) {
+          log("window_skipped", id, "reason=already_over delta_ms=$delta")
         } else {
           runCatching { activate("window", id, window.endsAt) }
             .onFailure { log("error", id, "activate failed: ${it.message}") }
         }
       }
-      KIND_END, KIND_END_SAFE -> {
+      KIND_END, KIND_END_SAFE, KIND_END_BACKUP -> {
         val cur = store.active
         if (cur != null && cur.until > now + END_SLACK_MS) {
           scheduleAlarm(KIND_END, KIND_END_ID, cur.until) // extended meanwhile
@@ -140,6 +146,10 @@ internal class SilenceController private constructor(private val context: Contex
   // ---- silence on / off ------------------------------------------------------------------------
 
   private fun activate(reason: String, windowId: String?, until: Long) {
+    if (isSilenceOver(System.currentTimeMillis(), until)) {
+      log(if (reason == "manual") "silence_skipped" else "window_skipped", windowId, "reason=already_over until=${clock(until)} source=$reason")
+      return
+    }
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) throw UnsupportedSdkException()
     if (!nm.isNotificationPolicyAccessGranted) {
       log("error", windowId, "cannot silence: Do Not Disturb access is off")
@@ -314,6 +324,7 @@ internal class SilenceController private constructor(private val context: Contex
     return PendingIntent.getBroadcast(context, 0, intent, flags or PendingIntent.FLAG_IMMUTABLE)
   }
 
+  /** End alarms use a main alarm, a same-time inexact backup in exact mode, and a delayed safety alarm. */
   private fun scheduleAlarm(kind: String, id: String, at: Long) {
     var exact = canExact()
     if (exact) {
@@ -341,6 +352,10 @@ internal class SilenceController private constructor(private val context: Contex
       }
     }
     if (kind == KIND_END) {
+      if (exact) {
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmIntent(KIND_END_BACKUP, id, at, PendingIntent.FLAG_UPDATE_CURRENT)!!)
+        keys = keys + "$KIND_END_BACKUP|$id"
+      }
       // Safety net that survives a revoke of exact alarms (which cancels the exact one): restore 30 s later at most.
       am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at + SAFETY_DELAY_MS, alarmIntent(KIND_END_SAFE, id, at, PendingIntent.FLAG_UPDATE_CURRENT)!!)
       keys = keys + "$KIND_END_SAFE|$id"
@@ -351,7 +366,10 @@ internal class SilenceController private constructor(private val context: Contex
 
   private fun cancelAlarm(kind: String, id: String) {
     cancelOne(kind, id)
-    if (kind == KIND_END) cancelOne(KIND_END_SAFE, id)
+    if (kind == KIND_END) {
+      cancelOne(KIND_END_SAFE, id)
+      cancelOne(KIND_END_BACKUP, id)
+    }
     if (kind == KIND_OPEN) cancelOne(KIND_OPEN_BACKUP, id)
   }
 
@@ -489,6 +507,7 @@ internal class SilenceController private constructor(private val context: Contex
     private const val KIND_OPEN_BACKUP = "open-backup"
     private const val FALLBACK_WINDOW_MS = 2 * 60_000L
     private const val KIND_END_SAFE = "end-safe"
+    private const val KIND_END_BACKUP = "end-backup"
     private const val KIND_END_ID = "active"
     private const val SAFETY_DELAY_MS = 30_000L
     private const val POLICY_VERSION = 1
