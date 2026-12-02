@@ -6,6 +6,7 @@ Status: skeleton (version 0.1.0). All times are Unix epoch milliseconds.
 | Call | Today | Later |
 | --- | --- | --- |
 | `ping(): string` | Returns the engine version (sync). | Same. |
+| `getDeviceInfo(): string` | Returns a one-line description of the phone and app build for logs (sync). | Same. |
 | `formatTime(at: number, withSeconds?: boolean): string` | Time text in the phone's 12/24-hour setting and language (sync). The notification's `{until}` uses it. | Same. |
 | `setPlan(plan: Plan): Promise<void>` | Validates in JS (rejects with `Invalid plan: …`), saves it, arms one exact alarm per future window (`setWindow` fallback plus a Doze-exempt backup) and silences at once if a window is open. | Same. |
 | `setFences(fences: Fence[]): Promise<void>` | Validates in JS (rejects with `Invalid fences: …`), then keeps the fences in memory. | Registers geofences. |

@@ -30,6 +30,11 @@ export function ping(): string {
   return native.ping();
 }
 
+/** One-line description of this phone and app build, for logs. No identifiers. */
+export function getDeviceInfo(): string {
+  return native.getDeviceInfo();
+}
+
 /**
  * Formats a time for people, following the phone's 12/24-hour setting and language
  * (the same text the notification uses). Epoch milliseconds in.

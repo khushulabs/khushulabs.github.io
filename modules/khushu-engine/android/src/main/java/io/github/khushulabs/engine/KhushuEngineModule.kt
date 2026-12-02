@@ -45,6 +45,8 @@ class KhushuEngineModule : Module() {
       ENGINE_VERSION
     }
 
+    Function("getDeviceInfo") { deviceLine() }
+
     Function("formatTime") { at: Double, withSeconds: Boolean ->
       controller.formatTime(at.toLong(), withSeconds)
     }
@@ -101,6 +103,28 @@ class KhushuEngineModule : Module() {
     AsyncFunction("openPermissionSettings") { kind: String ->
       context.startActivity(controller.settingsIntent(kind))
     }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun deviceLine(): String {
+    val packageInfo = runCatching {
+      context.packageManager.getPackageInfo(context.packageName, 0)
+    }.getOrNull()
+    val versionCode = packageInfo?.let {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.longVersionCode else it.versionCode.toLong()
+    }
+    return buildDeviceLine(
+      manufacturer = Build.MANUFACTURER,
+      brand = Build.BRAND,
+      model = Build.MODEL,
+      product = Build.DEVICE,
+      android = Build.VERSION.RELEASE,
+      sdk = Build.VERSION.SDK_INT,
+      build = Build.ID,
+      incremental = Build.VERSION.INCREMENTAL,
+      versionName = packageInfo?.versionName,
+      versionCode = versionCode,
+    )
   }
 
   private fun runtime(permission: String): String =

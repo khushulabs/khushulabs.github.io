@@ -100,6 +100,22 @@ The app's log lines show the facts to copy into the result table: `delta_ms` (ho
 
 **Verdict:** GO on the Moto (near-stock Android). Realme GT (ColorOS), one run: silenced on time via the backup path and restored ~3 s late, but the exact start alarm itself arrived 183 s late and logged a harmless "window already over" error. Follow-ups: log that case as info, not error; retest Realme with the app swiped from recents; Xiaomi/Redmi in KH-002. If NO-GO on this phone: fall back to `setInterruptionFilter` on that OEM, or ship reminder mode only there (plan §5).
 
+## Realme follow-up (27 Nov 2026, screen off, phone in a pocket)
+
+Three more runs on the Realme GT60 (ColorOS "Smart mode" battery setting, also tried "Allow background activity"): the start was caught but late, and sound came back late every time.
+
+- Manual 2 min silence, until 14:43: restored 14:46:16 (about 3 min late).
+- Window 14:51:09 to 14:54:09: opened 7.3 s late, restored 14:56:16 (`window_close delta_ms=127454`).
+- Window 15:13:37 to 15:16:37: the open alarm arrived 159 s late, at 15:16:16, 21 s before the window ended. It silenced (valid, the window was still open) and sound came back at 15:17:47, 70 s late.
+
+So ColorOS delays our exact alarms and even the 30 s inexact safety alarm while the screen is off; the phone is never left silent for good, but silence can outlast the window by 1 to 3 minutes. This is the OEM, not the logic. The app does not run its own periodic check; every late event above is an alarm the system held back.
+
+Changes made in response (code only, no behaviour change on phones whose alarms are on time):
+
+- `activate()` now refuses to start a silence whose end time has already passed, on every path (exact alarm, window backup, app open and manual). It logs `window_skipped ... reason=already_over` (or `silence_skipped` for a manual one) at info level instead of the old `error` line.
+- When exact alarms are allowed, the end of a silence now has a third alarm: an inexact `setAndAllowWhileIdle` at the end time itself (`end-backup`), next to the exact alarm and the 30 s safety alarm. Restore stays idempotent, and all three are cancelled on restore and on **Unmute now**.
+- Not fixed by this: if the OEM holds back every alarm, restore can still be late. Candidate next steps are a setup step for the OEM's battery or autostart settings, or an alarm type the OEM exempts. To be decided from the retest.
+
 ## Video
 
 Not recorded (decided with Md, 19 Nov 2026): a screen recording would exceed GitHub's attachment limit and adds nothing the logs don't prove. The device logs are the evidence.
@@ -109,7 +125,7 @@ Not recorded (decided with Md, 19 Nov 2026): a screen recording would exceed Git
 - One AutomaticZenRule named after `Plan.ruleName`, owned by a do-nothing condition service. Policy: calls from starred contacts and repeat callers allowed, alarms allowed, everything else muted. We never call `setInterruptionFilter` or `setNotificationPolicy`, so the user's own setting is never written.
 - The rule is switched on and off with `setAutomaticZenRuleState` (needs Android 11+; older versions get an `UNSUPPORTED_SDK` error).
 - Each future window gets one exact alarm (`setExactAndAllowWhileIdle`) at its start. If exact alarms are not allowed, `setWindow` with a 2-minute window is used (D16), plus a Doze-exempt backup alarm 30 s after that window; whichever fires first silences and the other is ignored (`mode=window-backup` in the log means the backup was needed, because `setWindow` is not delivered in Doze).
-- The end of a silence has an exact alarm plus an inexact safety alarm 30 s later. Revoking exact alarms cancels the exact one, the safety one still restores sound. When the app next runs it notices the change and re-arms everything.
+- The end of a silence has an exact alarm, an inexact alarm at the same time (exact mode only) and an inexact safety alarm 30 s later. Revoking exact alarms cancels the exact one, the safety one still restores sound. When the app next runs it notices the change and re-arms everything.
 - Any entry point (app open, alarm, reboot) restores sound if the end time has passed. If the notice is swiped away it comes back; if notifications are off the log says `notice_blocked` and the in-app **Unmute now** is the way out.
 - Backup of app data is off (`allowBackup=false`), so a restored phone never inherits old alarm state.
 - The notification is ongoing, with an **Unmute now** action. The boot receiver re-arms after a restart, an app update, or a change of the exact-alarm permission. It never starts a foreground service.

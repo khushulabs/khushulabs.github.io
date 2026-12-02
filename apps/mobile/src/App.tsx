@@ -3,6 +3,7 @@ import {
   addStatusChangedListener,
   checkPermissions,
   formatTime,
+  getDeviceInfo,
   getHistory,
   getStatus,
   openPermissionSettings,
@@ -31,7 +32,7 @@ import {
   View,
 } from "react-native";
 
-import { summariseAlarms } from "./spikeLog";
+import { formatShareLog, summariseAlarms } from "./spikeLog";
 
 // Spike S-A screen (KH-001). Debug only: grant permissions, start silences, read the log.
 
@@ -110,6 +111,13 @@ export default function App() {
       return ping();
     } catch (e) {
       return `unavailable (${message(e)})`;
+    }
+  });
+  const [deviceLine] = useState(() => {
+    try {
+      return getDeviceInfo();
+    } catch (e) {
+      return `device unavailable (${message(e)})`;
     }
   });
   const [status, setStatus] = useState<Status | null>(null);
@@ -226,7 +234,10 @@ export default function App() {
 
   const shareLog = () =>
     Share.share({
-      message: events.map((e) => `${clock(e.at)} ${e.type} ${e.windowId ?? ""} ${e.detail ?? ""}`.trim()).join("\n"),
+      message: formatShareLog(
+        deviceLine,
+        events.map((e) => `${clock(e.at)} ${e.type} ${e.windowId ?? ""} ${e.detail ?? ""}`.trim()),
+      ),
     }).catch((e: unknown) => setError(message(e)));
 
   const summary = summariseAlarms(events, MIN, testStart);
@@ -241,6 +252,7 @@ export default function App() {
       <StatusBar barStyle="default" />
       <Text style={styles.title}>Khushu · spike S-A</Text>
       <Text testID="engine-version">Engine {version}</Text>
+      <Text selectable style={styles.log}>{deviceLine}</Text>
 
       <Text style={styles.heading}>Permissions</Text>
       {PERMISSION_ROWS.map(({ kind, label }) => (
