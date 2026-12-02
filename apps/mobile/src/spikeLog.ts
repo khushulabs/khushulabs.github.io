@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { HistoryEvent } from "khushu-engine";
 
+export function formatShareLog(deviceLine: string, lines: string[]): string {
+  return (deviceLine.trim() ? [deviceLine, ...lines] : lines).join("\n");
+}
+
 /** Reads `key=value` facts from an event's detail text. */
 export function detailNumber(event: HistoryEvent, key: string): number | null {
   const match = new RegExp(`(?:^| )${key}=(-?\\d+)`).exec(event.detail ?? "");

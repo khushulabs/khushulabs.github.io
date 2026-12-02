@@ -2,7 +2,7 @@
 import type { HistoryEvent } from "khushu-engine";
 import { describe, expect, it } from "vitest";
 
-import { detailNumber, summariseAlarms } from "./spikeLog";
+import { detailNumber, formatShareLog, summariseAlarms } from "./spikeLog";
 
 const ev = (type: HistoryEvent["type"], detail: string | null, at = 1000): HistoryEvent => ({
   at,
@@ -12,6 +12,16 @@ const ev = (type: HistoryEvent["type"], detail: string | null, at = 1000): Histo
 });
 
 describe("spike log", () => {
+  it("puts the device line first in the shared log", () => {
+    expect(formatShareLog("device model=moto_g84_5G", ["first", "second"])).toBe(
+      "device model=moto_g84_5G\nfirst\nsecond",
+    );
+  });
+
+  it("omits a blank device line from the shared log", () => {
+    expect(formatShareLog(" \t", ["first", "second"])).toBe("first\nsecond");
+  });
+
   it("reads numbers from the detail text", () => {
     expect(detailNumber(ev("window_open", "delta_ms=-120 mode=exact"), "delta_ms")).toBe(-120);
     expect(detailNumber(ev("window_open", "mode=exact"), "delta_ms")).toBeNull();
